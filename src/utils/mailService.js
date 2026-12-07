@@ -22,15 +22,24 @@ let transporter = null;
 const getTransporter = async () => {
   if (transporter) return transporter;
 
-  const host = (process.env.SMTP_HOST || '').trim();
-  const user = (process.env.SMTP_USER || '').trim();
-  const pass = (process.env.SMTP_PASS || '').replace(/\s+/g, '');
-  const service = (process.env.SMTP_SERVICE || '').trim() || (!host && user && user.includes('@gmail.com') ? 'gmail' : '');
+  // Strip accidental surrounding quotes/spaces that hPanel panels sometimes keep in env values
+  const cleanEnvValue = (value) => (value || '').trim().replace(/^["']|["']$/g, '').trim();
+
+  const host = cleanEnvValue(process.env.SMTP_HOST);
+  const user = cleanEnvValue(process.env.SMTP_USER);
+  const rawPass = cleanEnvValue(process.env.SMTP_PASS);
+  const pass = rawPass.replace(/\s+/g, '');
+  const service = cleanEnvValue(process.env.SMTP_SERVICE) || (!host && user && user.includes('@gmail.com') ? 'gmail' : '');
+
+  if (/^["']|["']$/.test((process.env.SMTP_PASS || '').trim())) {
+    console.warn('[MailService] SMTP_PASS had surrounding quotes in the env value. They were stripped automatically; remove them from the env for clarity.');
+  }
 
   // 1. Custom SMTP Host & Port takes priority whenever SMTP_HOST is explicitly set (e.g. smtp.hostinger.com)
   if (host && user && pass) {
-    const port = parseInt(process.env.SMTP_PORT || '465', 10);
-    const secure = process.env.SMTP_SECURE ? process.env.SMTP_SECURE === 'true' : port === 465;
+    const port = parseInt(cleanEnvValue(process.env.SMTP_PORT) || '465', 10);
+    const secureEnv = cleanEnvValue(process.env.SMTP_SECURE).toLowerCase();
+    const secure = secureEnv ? secureEnv === 'true' : port === 465;
 
     transporter = nodemailer.createTransport({
       host,
